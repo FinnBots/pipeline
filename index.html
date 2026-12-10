@@ -6,13 +6,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" data-fb-vp="1">
 <title>Pipeline — earn $OIL, no Bot needed</title>
 <!--fb:share-->
-<meta name="description" content="Steer the Bot through the pipes and connect the segments. Free to play on a phone, tablet or laptop — no download, no sign-up.">
+<meta name="description" content="Steer the Bot to each can. Every one makes your pipe longer. Free to play on a phone, tablet or laptop — no download, no sign-up.">
 <link rel="canonical" href="https://finnstergram.com/games/pipeline/">
 <script type="application/ld+json" id="fb-game-ld">{"@context":"https://schema.org","@type":"VideoGame","@id":"https://finnstergram.com/games/pipeline/#game","name":"Pipeline","url":"https://finnstergram.com/games/pipeline/"}</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FinnBots">
 <meta property="og:title" content="Pipeline — can you beat today's score?">
-<meta property="og:description" content="Steer the Bot through the pipes and connect the segments. Free to play on a phone, tablet or laptop — no download, no sign-up.">
+<meta property="og:description" content="Steer the Bot to each can. Every one makes your pipe longer. Free to play on a phone, tablet or laptop — no download, no sign-up.">
 <meta property="og:url" content="https://pipe.finnstergram.com/">
 <meta property="og:image" content="https://finnstergram.com/assets/games/pipe.jpg">
 <meta property="og:image:alt" content="Pipeline gameplay">
@@ -91,8 +91,8 @@ html,body{height:100dvh;overflow:hidden;background:var(--cream);color:var(--ink)
 .surface{flex:1 1 auto;min-height:0;margin-top:var(--s1);position:relative;
   border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh2);border:1px solid #e8d8c6;}
 canvas{display:block;width:100%;height:100%;touch-action:none;}
-.safety{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:10.5px;
-  color:rgba(255,255,255,.72);font-weight:600;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.5);}
+.safety{flex:0 0 auto;text-align:center;font-size:10.5px;line-height:1.3;padding-top:var(--s1);
+  color:var(--muted);font-weight:600;}
 
 /* control pad — Snake steers, so the action bar is a D-pad (kid-friendly),
    backed by keyboard (arrows/WASD) and swipe on the surface. */
@@ -137,6 +137,18 @@ canvas{display:block;width:100%;height:100%;touch-action:none;}
 .card .ghost{background:transparent;color:var(--plum);border:1.5px solid var(--plum);}
 .pending{background:#fff6ea;border:1px solid #f6dcae;border-radius:var(--r-md);padding:var(--s3);
   font-size:12px;color:#7a5a20;margin-bottom:var(--s4);text-align:center;font-weight:600;}
+#ovPrize:empty{display:none;}
+/* a phone on its side: the board takes the whole height on the left, everything else stacks beside it */
+@media (orientation:landscape) and (max-height:500px){
+  .wrap{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto auto 1fr auto auto;
+    column-gap:var(--s3);padding-top:var(--s1);padding-bottom:var(--s1);}
+  .wrap>*{grid-column:2;}
+  .surface{grid-column:1;grid-row:1 / -1;margin-top:0;height:calc(100dvh - 2*var(--s1));aspect-ratio:9/16;justify-self:end;}
+  .topbar{padding:0;} .title{font-size:24px;}
+  .facts{padding:var(--s1);font-size:10.5px;} .wallet{padding:var(--s1) var(--s2);margin-top:var(--s1);} .wallet .st{font-size:10.5px;}
+  .btn{font-size:15px;padding:7px 10px;}
+  .pad{align-self:center;} .foot{padding-bottom:0;}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
 </style>
 <style id="fb-device">
@@ -535,8 +547,8 @@ body.is-portrait .fb-bot{ width:20px; height:20px; }
 
   <div class="surface">
     <canvas id="c"></canvas>
-    <div class="safety">We never ask for your seed phrase, or to move your Bots or tokens.</div>
   </div>
+  <div class="safety">We never ask for your seed phrase, or to move your Bots or tokens.</div>
 
   <div class="pad">
     <button class="dbtn up"    id="dUp"    aria-label="Up">▲</button>
@@ -618,7 +630,9 @@ const CFG = TEST_MODE ? {
 const PARAMS = {
   cols:15, rows:25,
   tickStart:140, tickFloor:80, tickStep:3,   // ms per move; speeds up as you grow
-  startLen:3, threshold:10
+  startLen:3, threshold:10,
+  ease:[240,200,170],   // ms per move before pipes 1, 2 and 3; from the 3rd pipe the pace above is unchanged
+  bumps:2               // before the THIRD pipe only, this many wall hits turn the Bot instead of ending the run
 };
 { const fThr=$id('fThr'); if(fThr) fThr.textContent = PARAMS.threshold + ' pipes'; }
 
@@ -812,7 +826,7 @@ function setMode(v){ G.mode=v; G.phase=(v==='dead')?'dead':'play'; }
 function newRun(seed){
   const cy=Math.floor(ROWS/2);
   G={ phase:'play', mode:'playing', seed:((seed>>>0)||1),
-      snake:[], dir:{x:1,y:0}, nextDir:{x:1,y:0}, food:null, score:0, acc:0, ms:0,
+      snake:[], dir:{x:1,y:0}, nextDir:{x:1,y:0}, food:null, score:0, acc:0, ms:0, bumps:PARAMS.bumps,
       inUp:false, inDown:false, inLeft:false, inRight:false, _turnScan:0 };
   for(let i=0;i<PARAMS.startLen;i++) G.snake.push({x:5-i,y:cy});
   spawnFood();
@@ -834,7 +848,8 @@ function spawnFood(){
   if(!free.length){ G.food=null; return; }            // board full = you have won
   G.food=free[Math.floor(rnd()*free.length)];
 }
-function tickMs(){ return Math.max(PARAMS.tickFloor, PARAMS.tickStart - G.score*PARAMS.tickStep); }
+function tickMs(){ if(G.score<PARAMS.ease.length) return PARAMS.ease[G.score];
+  return Math.max(PARAMS.tickFloor, PARAMS.tickStart - G.score*PARAMS.tickStep); }
 
 function setDir(nx,ny){
   if(G.mode==='dead') return;
@@ -855,7 +870,17 @@ function press(nx,ny){
 function tick(){
   G.dir=G.nextDir;
   const head={x:G.snake[0].x+G.dir.x, y:G.snake[0].y+G.dir.y};
-  if(head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS) return die();
+  const out=h=>h.x<0||h.x>=COLS||h.y<0||h.y>=ROWS;
+  if(out(head)){
+    if(G.score>=PARAMS.ease.length || G.bumps<=0) return die();
+    /* A newcomer's first wall is a lesson, not an ending: the Bot turns along it, towards the roomier side. Twice, and
+       only before the third pipe, so doing nothing still ends the run. */
+    G.bumps--;
+    const b=G.snake[0];
+    G.dir = G.dir.x ? {x:0,y:b.y<ROWS/2?1:-1} : {x:b.x<COLS/2?1:-1,y:0};
+    G.nextDir=G.dir; head.x=b.x+G.dir.x; head.y=b.y+G.dir.y;
+    if(out(head)) return die();
+  }
   for(const s of G.snake){ if(s.x===head.x&&s.y===head.y) return die(); }
   G.snake.unshift(head);
   if(G.food && head.x===G.food.x && head.y===G.food.y){ G.score++; onScore(head); spawnFood(); }
@@ -925,7 +950,7 @@ function render(){
       ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(fp.x-r*.35,fp.y-r*.35,r*.28,0,7);ctx.fill();}}
   // pipe body (plum, connected)
   for(let i=snake.length-1;i>=1;i--){const c=cellPx(snake[i]);
-    ctx.fillStyle=i%2?'#5f4c57':'#54424c';
+    ctx.fillStyle=i%2?'#f2a03d':'#dd8a2b';   /* amber: plum on the plum board could hardly be seen */
     roundRect(c.x-CELL*0.42,c.y-CELL*0.42,CELL*0.84,CELL*0.84,4);ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.06)';roundRect(c.x-CELL*0.42,c.y-CELL*0.42,CELL*0.84,3,2);ctx.fill();}
   // head = a Bot
@@ -946,14 +971,13 @@ function render(){
   // particles
   for(const pt of particles){ctx.globalAlpha=Math.max(pt.life/pt.max,0);ctx.fillStyle=pt.color;ctx.fillRect(pt.x-pt.size/2,pt.y-pt.size/2,pt.size,pt.size);}ctx.globalAlpha=1;
   // HUD score + progress to earn threshold
-  if(state!=='ready'){ctx.fillStyle='#fff';ctx.font='34px "Jersey 15",sans-serif';ctx.textAlign='center';
-    ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=8;ctx.fillText(score,W/2,BY0-6);ctx.shadowBlur=0;
+  if(state!=='ready'){ctx.fillStyle='rgba(255,255,255,.6)';ctx.font='44px "Jersey 15",sans-serif';ctx.textAlign='center';
+    ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=8;ctx.fillText(score,W/2,BY0+40);   /* on the board: above it, the number was cut off */ctx.shadowBlur=0;
     const need=PARAMS.threshold;ctx.font='12px "Plus Jakarta Sans",sans-serif';
-    ctx.fillStyle=score>=need?'#ffe9c2':'rgba(255,255,255,.75)';
-    ctx.fillText(score>=need?'✓ '+CFG.REWARD_OIL+' OIL earned — keep going':(need-score)+' more pipes to earn '+CFG.REWARD_OIL+' OIL',W/2,H-8);}
+    ctx.fillStyle='#3a2410';
+    ctx.fillText(score>=need?'✓ '+CFG.REWARD_OIL+' OIL earned — keep going':score+' of '+need+' pipes connected',W/2,H-8);}
   if(state==='ready'){ctx.fillStyle='rgba(255,255,255,.95)';ctx.textAlign='center';
-    ctx.font='22px "Jersey 15",sans-serif';ctx.fillText('SWIPE OR TAP ▲ TO START',W/2,H*.5-6);
-    ctx.font='13px "Plus Jakarta Sans",sans-serif';ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillText('free — no wallet needed',W/2,H*.5+20);}
+    ctx.font='22px "Jersey 15",sans-serif';ctx.fillText('SWIPE TO START',W/2,H*.68);}   /* clear of the Bot, which waits mid-board */
   if(flash>0){ctx.fillStyle='rgba(255,255,255,'+(flash*.5)+')';ctx.fillRect(-20,-20,W+40,H+40);flash*=.82;if(flash<.03)flash=0;}
   ctx.restore();
 }
@@ -985,7 +1009,7 @@ function showGameOver(){
   document.getElementById('ovTime').textContent = mmss((G.ms||0)/1000);
   document.getElementById('ovPrize').textContent = qualified
     ? `\u2713 you earned ${CFG.REWARD_OIL} OIL`
-    : `${PARAMS.threshold-score} more pipes to earn ${CFG.REWARD_OIL} OIL`;
+    : '';   /* nothing earned, nothing sold: the score and the ending screen speak */
   document.getElementById('ovPending').hidden = !qualified;
   const terms=document.getElementById('ovTerms');
   terms.hidden = !qualified;
@@ -1123,11 +1147,14 @@ window.addEventListener('keydown',e=>{
   else if(k==='ArrowRight'||k==='d'||k==='D'){e.preventDefault();press(1,0);}
 });
 const stage=document.querySelector('.surface');
-let tsx=0,tsy=0;
-stage.addEventListener('touchstart',e=>{const t=e.changedTouches[0];tsx=t.clientX;tsy=t.clientY;},{passive:true});
-stage.addEventListener('touchend',e=>{const t=e.changedTouches[0];const dx=t.clientX-tsx,dy=t.clientY-tsy;
-  if(Math.abs(dx)<12&&Math.abs(dy)<12){ if(G&&G.mode==='ready') press(G.dir.x,G.dir.y); return; }
+let tsx=0,tsy=0,turned=false;
+const SWIPE=22;   /* px: the Bot turns WHILE the thumb moves, and one drag can turn it again and again */
+stage.addEventListener('touchstart',e=>{const t=e.changedTouches[0];tsx=t.clientX;tsy=t.clientY;turned=false;},{passive:true});
+stage.addEventListener('touchmove',e=>{const t=e.changedTouches[0];const dx=t.clientX-tsx,dy=t.clientY-tsy;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<SWIPE) return;
+  tsx=t.clientX;tsy=t.clientY;turned=true;
   if(Math.abs(dx)>Math.abs(dy)) press(dx>0?1:-1,0); else press(0,dy>0?1:-1);},{passive:true});
+stage.addEventListener('touchend',()=>{ if(!turned&&G&&G.mode==='ready') press(G.dir.x,G.dir.y); },{passive:true});
 
 /* go */
 if(TEST_MODE===false) document.getElementById('testbar').classList.add('hide');
@@ -2392,7 +2419,7 @@ var FB_FAMILY_CODEC = (function(){
   }catch(e){ /* the family layer must never break a game */ }
 })();
 </script>
-<script id="fb-coach" data-fb-goal="Steer the Bot through the pipes and connect the segments." data-fb-touch="Swipe or tap to steer" data-fb-keys="Arrows steer">
+<script id="fb-coach" data-fb-goal="Steer the Bot to each can. Every one makes your pipe longer." data-fb-touch="Swipe to steer" data-fb-keys="Arrows steer">
 /* FinnBots COACH LAYER — the first 30 seconds (brief 1, 2026-10-27).
    Founder: "First 30 seconds of each of the six: starts instantly, the goal is obvious without reading, the first
    death/win feels good." Before this, a first-time player landed on a 115-193 word How to play card and had to read
