@@ -961,17 +961,15 @@ function render(){
   ctx.save(); ctx.translate(offX,offY); ctx.scale(scale,scale);
   ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
   let sx=0,sy=0; if(shake>0){sx=(Math.random()*2-1)*shake;sy=(Math.random()*2-1)*shake;shake*=.86;if(shake<.3)shake=0;} ctx.translate(sx,sy);
-  // dusk backdrop — deep plum to peach horizon (matches the FinnBots dusk)
+  /* THE LOOK (26 Dec 2026): one real, joined pipe on a workshop floor; Bot 2969 stays the right way up. Drawing only. */
   const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#3e323a');g.addColorStop(.45,'#7a5f6a');g.addColorStop(.8,'#c98f76');g.addColorStop(1,'#f2b183');
+  g.addColorStop(0,'#2c2350');g.addColorStop(.6,'#7a4f74');g.addColorStop(1,'#e79a72');
   ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,H+40);
-  // board panel (deeper for contrast against the bright pipes)
-  ctx.fillStyle='rgba(30,24,38,.55)';ctx.fillRect(BX0,BY0,BOARD_W,BOARD_H);
-  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=2;ctx.strokeRect(BX0,BY0,BOARD_W,BOARD_H);
-  // grid lines (subtle)
-  ctx.strokeStyle='rgba(255,255,255,.05)';ctx.lineWidth=1;
-  for(let i=1;i<COLS;i++){ctx.beginPath();ctx.moveTo(BX0+i*CELL,BY0);ctx.lineTo(BX0+i*CELL,BY0+BOARD_H);ctx.stroke();}
-  for(let j=1;j<ROWS;j++){ctx.beginPath();ctx.moveTo(BX0,BY0+j*CELL);ctx.lineTo(BX0+BOARD_W,BY0+j*CELL);ctx.stroke();}
+  ctx.fillStyle='#171b33';ctx.fillRect(BX0,BY0,BOARD_W,BOARD_H);
+  for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){ctx.fillStyle=(i+j)%2?'#1c2140':'#222849';ctx.fillRect(BX0+i*CELL,BY0+j*CELL,CELL,CELL);}
+  {const q=ctx.createRadialGradient(BX0+BOARD_W/2,BY0+BOARD_H/2,40,BX0+BOARD_W/2,BY0+BOARD_H/2,BOARD_H*.62);q.addColorStop(0,'rgba(120,140,255,.14)');q.addColorStop(1,'rgba(5,6,18,.45)');ctx.fillStyle=q;ctx.fillRect(BX0,BY0,BOARD_W,BOARD_H);}
+  ctx.strokeStyle='#f2a03d';ctx.lineWidth=3;ctx.strokeRect(BX0+1.5,BY0+1.5,BOARD_W-3,BOARD_H-3);
+  if(food){const f0=cellPx(food),q=ctx.createRadialGradient(f0.x,f0.y,2,f0.x,f0.y,CELL*1.5),a=.38+.16*Math.sin(nowMs()/260);q.addColorStop(0,'rgba(255,143,208,'+a+')');q.addColorStop(1,'rgba(255,143,208,0)');ctx.fillStyle=q;ctx.fillRect(f0.x-CELL*1.5,f0.y-CELL*1.5,CELL*3,CELL*3);}
   // food = the $OIL token icon (pink oil can); clean amber fallback, never a broken image
   if(food){const fp=cellPx(food),d=CELL*0.84,r=CELL*0.34;
     if(oilReady){ctx.imageSmoothingEnabled=false;
@@ -982,20 +980,17 @@ function render(){
       ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.arc(fp.x+1.5,fp.y+2,r,0,7);ctx.fill();
       ctx.fillStyle='#f2a03d';ctx.beginPath();ctx.arc(fp.x,fp.y,r,0,7);ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(fp.x-r*.35,fp.y-r*.35,r*.28,0,7);ctx.fill();}}
-  // pipe body (plum, connected)
-  for(let i=snake.length-1;i>=1;i--){const c=cellPx(snake[i]);
-    ctx.fillStyle=i%2?'#f2a03d':'#dd8a2b';   /* amber: plum on the plum board could hardly be seen */
-    roundRect(c.x-CELL*0.42,c.y-CELL*0.42,CELL*0.84,CELL*0.84,4);ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.06)';roundRect(c.x-CELL*0.42,c.y-CELL*0.42,CELL*0.84,3,2);ctx.fill();}
+  // pipe body: one joined length, a collar at every joint
+  if(snake.length>1){const pts=snake.map(cellPx),run=(col,w,o)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();pts.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](p.x+o,p.y+o));ctx.stroke();};
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';run('rgba(0,0,0,.35)',CELL*.84,2);run('#3a1d08',CELL*.84,0);run('#d9822a',CELL*.68,0);run('#f7b45c',CELL*.38,-CELL*.06);run('rgba(255,240,210,.75)',CELL*.10,-CELL*.14);ctx.restore();
+    for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,hz=Math.abs(a.x-b.x)>Math.abs(a.y-b.y),l=CELL*.92,t=CELL*.24;ctx.fillStyle='#22304a';ctx.fillRect(mx-(hz?t:l)/2,my-(hz?l:t)/2,hz?t:l,hz?l:t);ctx.fillStyle='#8fb4d8';ctx.fillRect(mx-(hz?t:l)/2+1.2,my-(hz?l:t)/2+1.2,(hz?t:l)-2.4,(hz?l:t)-2.4);}}
   // head = a Bot
   if(snake&&snake.length){const hc=cellPx(snake[0]);
     ctx.save();ctx.translate(hc.x,hc.y);
-    const ang=Math.atan2(dir.y,dir.x);ctx.rotate(ang);
-    const s=CELL*0.94;
-    if(botReady){ctx.imageSmoothingEnabled=false;
-      ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(-s/2+2,-s/2+2,s,s);
-      ctx.drawImage(botImg,-s/2,-s/2,s,s);
-      ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.5;ctx.strokeRect(-s/2,-s/2,s,s);
+    const s=CELL*1.16;
+    ctx.fillStyle='#f2a03d';ctx.beginPath();{const X=dir.x,Y=dir.y,e=s*.5;ctx.moveTo(X*(e+6),Y*(e+6));ctx.lineTo(X*e-Y*6,Y*e+X*6);ctx.lineTo(X*e+Y*6,Y*e-X*6);}ctx.fill();   /* which way it is going */
+    if(botReady){ctx.save();roundRect(-s/2,-s/2,s,s,5);ctx.clip();ctx.imageSmoothingEnabled=true;ctx.drawImage(botImg,-s/2,-s/2,s,s);ctx.restore();
+      ctx.strokeStyle='#fff';ctx.lineWidth=1.8;roundRect(-s/2,-s/2,s,s,5);ctx.stroke();
     } else {const r=s/2;
       ctx.fillStyle='#f5f0a0';ctx.fillRect(-r,-r,s,s);
       ctx.fillStyle='#3e323a';ctx.fillRect(-4,-r-3,8,4);ctx.fillRect(2,-5,5,5);
